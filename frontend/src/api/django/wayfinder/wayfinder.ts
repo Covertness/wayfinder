@@ -83,8 +83,8 @@ export const wayfinderSettingsPartialUpdate = (
   );
 };
 /**
- * This endpoint gets or creates a new token for the authenticated user or regenerates an existing one if requested.
- * @summary Get or regenerate authentication token
+ * Get or regenerate the token used exclusively for Overland uploads.
+ * @summary Get or regenerate Overland token
  */
 export const wayfinderTokenRetrieve = (
   params?: WayfinderTokenRetrieveParams,

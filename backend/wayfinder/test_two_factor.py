@@ -6,6 +6,7 @@ from django.test import Client, TestCase
 from django_otp.oath import TOTP
 from django_otp.plugins.otp_totp.models import TOTPDevice
 from rest_framework.authtoken.models import Token
+from .models import OverlandToken
 
 
 class TwoFactorTests(TestCase):
@@ -117,13 +118,14 @@ class TwoFactorTests(TestCase):
 
     def test_integration_token_cannot_bypass_two_factor_or_modify_settings(self):
         token = Token.objects.create(user=self.user)
+        overland_token = OverlandToken.objects.create(user=self.user)
         self.enable_device()
         self.client.logout()
         response = self.client.get("/auth/user/", HTTP_AUTHORIZATION=f"Token {token.key}")
         self.assertEqual(response.status_code, 403)
         response = self.client.get(self.settings_url, HTTP_AUTHORIZATION=f"Token {token.key}")
         self.assertEqual(response.status_code, 403)
-        response = self.client.post("/wayfinder/overland/", {}, content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {token.key}")
+        response = self.client.post("/wayfinder/overland/", {}, content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {overland_token.key}")
         self.assertNotIn(response.status_code, (401, 403))
 
     def test_setup_requires_csrf_protection(self):

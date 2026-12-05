@@ -27,9 +27,12 @@ VOLUME /app/backend/django_static
 # Copy all the code (this should be last to maximize cache hits)
 COPY . .
 
-# Set permissions on entrypoint scripts (after copying code)
-RUN chmod +x /app/backend/docker/entrypoint-django.sh && \
-    chmod +x /app/backend/docker/entrypoint-worker.sh && \
-    chmod +x /app/backend/docker/entrypoint-beat.sh
+# Normalize Windows checkouts and make the entrypoint scripts executable.
+RUN sed -i 's/\r$//' /app/backend/docker/entrypoint-django.sh \
+        /app/backend/docker/entrypoint-worker.sh \
+        /app/backend/docker/entrypoint-beat.sh && \
+    chmod +x /app/backend/docker/entrypoint-django.sh \
+        /app/backend/docker/entrypoint-worker.sh \
+        /app/backend/docker/entrypoint-beat.sh
 
 ENTRYPOINT ["/app/backend/docker/entrypoint-django.sh"]

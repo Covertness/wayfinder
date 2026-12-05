@@ -64,7 +64,7 @@ const OverlandToken = () => {
       <CardHeader>
         <CardTitle>Overland Token</CardTitle>
         <CardDescription>
-          Use this token to authenticate your Overland app for location tracking.
+          Use this token for Overland location tracking. It stays valid when you log out.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -102,4 +102,3 @@ const OverlandToken = () => {
 };
 
 export default OverlandToken;
-

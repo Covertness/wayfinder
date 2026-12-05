@@ -11,6 +11,9 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from django.db import transaction
 from django.db.models import Count
 from django.db.models.functions import TruncDate
+from django.contrib.auth import get_user_model
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 
 
 # ---------------------------------------------------------------------------- #
@@ -64,7 +67,6 @@ from rest_framework.authentication import (
     SessionAuthentication,
     TokenAuthentication,
 )
-from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 
 # Spectacular
@@ -80,7 +82,7 @@ from wayfinder.utils import (
 )
 
 # Local App
-from .models import DailyActivitySummary, Location, UserSettings, Visit
+from .models import DailyActivitySummary, Location, OverlandToken, UserSettings, Visit
 from .serializers import (
     ActivityHistoryResponseSerializer,
     ErrorResponseSerializer,
@@ -98,6 +100,7 @@ log = logging.getLogger(__name__)
 # Subclassing TokenAuthentication to accept Bearer instead of Token as the keyword
 class BearerTokenAuthentication(TokenAuthentication):
     keyword = "Bearer"
+    model = OverlandToken
 
 
 class OverlandView(APIView):
@@ -173,9 +176,6 @@ class OverlandView(APIView):
         description="Endpoint for receiving and storing location and visit data from Overland app.",
     )
     def post(self, request):
-
-        # Log the token
-        log.debug(f"Received token: {request.auth}")
 
         # Extract the list of locations
         locations_data = request.data.get("locations", [])
@@ -287,12 +287,13 @@ class OverlandView(APIView):
         return Response({"result": "ok"}, status=status.HTTP_200_OK)
 
 
+@method_decorator(never_cache, name="dispatch")
 class TokenView(APIView):
     authentication_classes = [SessionAuthentication]
 
     @extend_schema(
-        summary="Get or regenerate authentication token",
-        description="This endpoint gets or creates a new token for the authenticated user or regenerates an existing one if requested.",
+        summary="Get or regenerate Overland token",
+        description="Get or regenerate the token used exclusively for Overland uploads.",
         parameters=[
             OpenApiParameter(
                 name="recreate",
@@ -317,22 +318,12 @@ class TokenView(APIView):
     )
     def get(self, request, *args, **kwargs):
 
-        # Get the authenticated user
-        user = request.user
-
-        # Get the recreate parameter
-        # recreate can be "true" or "false"
         recreate = request.query_params.get("recreate", "false").lower() == "true"
-
-        # Get or create the token
-        token, created = Token.objects.get_or_create(user=user)
-
-        # If the token already exists and the recreate parameter is set to True, delete the token and create a new one
-        if not created and recreate:
-            print("Deleting token")
-            token.delete()
-            print("Creating new token")
-            token = Token.objects.create(user=user)
+        with transaction.atomic():
+            get_user_model().objects.select_for_update().get(pk=request.user.pk)
+            if recreate:
+                OverlandToken.objects.filter(user=request.user).delete()
+            token, _ = OverlandToken.objects.get_or_create(user=request.user)
 
         return Response({"token": token.key})
 

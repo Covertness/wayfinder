@@ -2,6 +2,7 @@
 
 from django.db import models
 from django.contrib.auth.models import User
+import secrets
 from timescale.db.models.fields import TimescaleDateTimeField
 from timescale.db.models.managers import TimescaleManager
 
@@ -135,6 +136,21 @@ class Visit(TimescaleModel):
 
     def __str__(self):
         return f"{self.arrival_date} - {self.departure_date} - {self.device_id}"
+
+
+def generate_overland_token():
+    return secrets.token_hex(20)
+
+
+class OverlandToken(models.Model):
+    key = models.CharField(max_length=40, primary_key=True, default=generate_overland_token)
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="overland_token"
+    )
+    created = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Overland token for {self.user.username}"
 
 
 class UserSettings(models.Model):

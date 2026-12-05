@@ -78,6 +78,12 @@ Then go to your user (bottom left) → **Settings**:
 3. Set the Overland server URL to `<BASE_URL>/api/wayfinder/overland/`
 4. Update your username and password if needed
 
+The Overland token is separate from web authentication and remains valid after
+logging out. When upgrading from a version that shared the web token, copy the new
+Overland token from Settings into the mobile app; the previous token will no longer
+authenticate Overland uploads. Regenerating the Overland token invalidates the
+previous mobile token without changing the web token.
+
 ### Two-factor authentication
 
 Use HTTPS, and apply database migrations when updating an existing installation.
@@ -93,9 +99,8 @@ can delete your TOTP device in Django admin under **OTP_TOTP → TOTP devices**.
 Alternatively, an operator with server access can use `python manage.py shell`
 to delete `TOTPDevice.objects.filter(user__username="<username>")` after importing
 `TOTPDevice` from `django_otp.plugins.otp_totp.models`. Protect database backups:
-they contain authenticator secrets. Existing Overland bearer tokens continue to
-work for location uploads; when two-factor authentication is enabled they cannot
-be used as general API login tokens.
+they contain authenticator secrets. Overland tokens are restricted to location
+uploads and cannot be used as general API login tokens.
 
 ### Overland Settings for Wayfinder
 

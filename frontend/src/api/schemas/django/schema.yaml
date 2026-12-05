@@ -468,9 +468,8 @@ paths:
   /wayfinder/token/:
     get:
       operationId: wayfinder_token_retrieve
-      description: This endpoint gets or creates a new token for the authenticated
-        user or regenerates an existing one if requested.
-      summary: Get or regenerate authentication token
+      description: Get or regenerate the token used exclusively for Overland uploads.
+      summary: Get or regenerate Overland token
       parameters:
       - in: query
         name: recreate

@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import DatabaseError, connection, transaction
@@ -31,6 +32,9 @@ from .geocoding_rate_limit import RateLimitError, acquire_tencent_request_slot
 log = logging.getLogger(__name__)
 MAX_QUERIES = 10
 CHAT_JOB_LIFETIME = timedelta(minutes=30)
+CHAT_MAX_OUTSTANDING_JOBS = 1
+CHAT_SUBMISSION_LIMIT = 5
+CHAT_SUBMISSION_WINDOW = timedelta(minutes=1)
 MODEL_TIMEOUT = 120
 MAX_ROWS = 50
 MAX_RESPONSE_BYTES = 256 * 1024
@@ -500,7 +504,7 @@ class ChatJobResponseSerializer(serializers.Serializer):
 class ChatView(APIView):
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(request=ChatRequestSerializer, responses={202: ChatJobResponseSerializer})
+    @extend_schema(request=ChatRequestSerializer, responses={202: ChatJobResponseSerializer, 429: None})
     def post(self, request):
         from .tasks import process_chat_job
 
@@ -510,7 +514,28 @@ class ChatView(APIView):
         model = os.getenv("CHAT_LLM_MODEL", "").strip()
         if not base_url or not model or not base_url.startswith(("https://", "http://")):
             return Response({"detail": "Chat model configuration is missing or invalid."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        job = ChatJob.objects.create(user=request.user, messages=serializer.validated_data["messages"])
+        with transaction.atomic():
+            get_user_model().objects.select_for_update().get(pk=request.user.pk)
+            now = timezone.now()
+            jobs = ChatJob.objects.filter(user=request.user)
+            if jobs.filter(
+                status__in=("queued", "running"),
+                created_at__gt=now - CHAT_JOB_LIFETIME,
+            ).count() >= CHAT_MAX_OUTSTANDING_JOBS:
+                return Response(
+                    {"detail": "You already have a chat request in progress. Please wait for it to finish."},
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
+            recent = jobs.filter(created_at__gt=now - CHAT_SUBMISSION_WINDOW).order_by("created_at")
+            if recent.count() >= CHAT_SUBMISSION_LIMIT:
+                oldest = recent.values_list("created_at", flat=True).first()
+                retry_after = max(1, math.ceil((oldest + CHAT_SUBMISSION_WINDOW - now).total_seconds()))
+                return Response(
+                    {"detail": "Too many chat requests. Please try again later."},
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                    headers={"Retry-After": str(retry_after)},
+                )
+            job = ChatJob.objects.create(user=request.user, messages=serializer.validated_data["messages"])
         try:
             process_chat_job.apply_async(args=[str(job.pk)], queue="chat")
         except Exception:

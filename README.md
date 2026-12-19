@@ -124,7 +124,14 @@ other database tables. Results are limited to 50 rows per query and the
 interface indicates when a result is truncated.
 Chat submissions return HTTP 202 with a job ID; the client polls
 `GET /wayfinder/chat/<job-id>/` until it completes or fails. Jobs can only be
-retrieved by the user who submitted them. A dedicated `chat-worker` processes
+retrieved by the user who submitted them. Each user may have at most one
+unexpired queued or running job and may submit at most five accepted jobs per
+rolling minute. The checks are serialized per user in the database across
+application instances. Excess submissions receive HTTP 429; the rate limit
+response includes `Retry-After`, while the outstanding-job limit requires
+waiting for the existing job to finish or expire. Failed enqueue attempts do
+not count as submissions. These per-user limits do not impose a global queue
+limit across different users. A dedicated `chat-worker` processes
 the `chat` queue, so long model calls do not block other Celery tasks. The
 model timeout is 120 seconds per call and each worker task has a 15-minute
 hard limit; jobs expire 30 minutes after submission, including time spent

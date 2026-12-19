@@ -84,9 +84,19 @@ export default function Chat() {
       );
       for (;;) {
         await waitForPoll(abort.signal);
-        const { data: job } = await customAxios.get<ChatJob>(
-          `/wayfinder/chat/${submitted.id}/`, { signal: abort.signal }
-        );
+        let job: ChatJob;
+        try {
+          const response = await customAxios.get<ChatJob>(
+            `/wayfinder/chat/${submitted.id}/`, { signal: abort.signal }
+          );
+          job = response.data;
+        } catch (err) {
+          if (abort.signal.aborted || !axios.isAxiosError(err) ||
+              (err.response && err.response.status < 500)) throw err;
+          setError("Unable to check the request status. Retrying…");
+          continue;
+        }
+        setError("");
         if (job.status === "queued" || job.status === "running") {
           setJobStatus(job.status);
           continue;

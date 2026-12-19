@@ -23,7 +23,7 @@ fi
 
 echo "Starting server..."
 
-gunicorn core.wsgi:application --forwarded-allow-ips="*" --bind 0.0.0.0:8000
+gunicorn core.wsgi:application --forwarded-allow-ips="*" --bind 0.0.0.0:8000 --threads 4 --timeout 170
 
 #####################################################################################
 # Options to DEBUG Django server

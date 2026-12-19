@@ -6,6 +6,13 @@ name: wayfinder
 x-environment: &django-env
   SECRET_KEY: change-me
   BASE_URL: https://wayfinder.mydomain.com
+  # Optional OpenAI-compatible model for Chat. Results can contain sensitive locations.
+  # CHAT_LLM_BASE_URL: https://api.openai.com/v1
+  # CHAT_LLM_MODEL: your-model-name
+  # CHAT_LLM_API_KEY: your-api-key
+  # CHAT_LLM_LOG_PAYLOADS: "false" # Omit model request and successful response bodies
+  # TENCENT_MAP_API_KEY: your-tencent-maps-webservice-key
+  # TENCENT_MAP_SECRET_KEY: your-tencent-maps-signing-secret
   # Override these if connecting to an external TimescaleDB server.
   # Then remove the 'timescaledb' service below.
   # POSTGRES_DB_NAME: django
@@ -75,6 +82,16 @@ services:
   worker:
     <<: *django-app
     entrypoint: /app/backend/docker/entrypoint-worker.sh
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  # Dedicated queue prevents long-running chat requests blocking other tasks.
+  chat-worker:
+    <<: *django-app
+    entrypoint: ["celery", "-A", "core", "worker", "-l", "info", "--concurrency", "1", "-Q", "chat"]
     depends_on:
       timescaledb:
         condition: service_healthy

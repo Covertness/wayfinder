@@ -3,6 +3,7 @@
 from django.db import models
 from django.contrib.auth.models import User
 import secrets
+import uuid
 from timescale.db.models.fields import TimescaleDateTimeField
 from timescale.db.models.managers import TimescaleManager
 
@@ -190,3 +191,13 @@ class DailyActivitySummary(models.Model):
 
     def __str__(self):
         return f"{self.date} ({self.timezone}): {self.location_count} locs, {self.visit_count} visits"
+
+
+class ChatJob(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="chat_jobs")
+    status = models.CharField(max_length=16, default="queued")
+    messages = models.JSONField(default=list)
+    result = models.JSONField(null=True, blank=True)
+    error = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)

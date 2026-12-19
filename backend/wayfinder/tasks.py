@@ -8,9 +8,50 @@ from celery import shared_task
 from django.db.models import Count
 from django.db.models.functions import TruncDate
 
-from .models import DailyActivitySummary, Location, UserSettings, Visit
+from .models import ChatJob, DailyActivitySummary, Location, UserSettings, Visit
 
 log = logging.getLogger(__name__)
+
+
+@shared_task(soft_time_limit=840, time_limit=900, ignore_result=True)
+def process_chat_job(job_id):
+    from .chat import CHAT_JOB_LIFETIME, ModelError, run_chat
+    from django.utils import timezone
+
+    job = ChatJob.objects.filter(pk=job_id).select_related("user").first()
+    if job is None:
+        return
+    if job.created_at <= timezone.now() - CHAT_JOB_LIFETIME:
+        ChatJob.objects.filter(pk=job_id, status="queued").update(
+            status="expired", messages=[], error="Chat request expired."
+        )
+        return
+    if not ChatJob.objects.filter(pk=job_id, status="queued").update(status="running"):
+        return
+    try:
+        result = run_chat(job.user, job.messages)
+    except ModelError as exc:
+        log.warning("Chat job %s failed: %s", job_id, exc)
+        ChatJob.objects.filter(pk=job_id, status="running").update(
+            status="failed", messages=[], error=str(exc)
+        )
+    except Exception:
+        log.exception("Chat job %s failed unexpectedly", job_id)
+        ChatJob.objects.filter(pk=job_id, status="running").update(
+            status="failed", messages=[], error="Chat processing failed. Please try again."
+        )
+    else:
+        ChatJob.objects.filter(pk=job_id, status="running").update(
+            status="completed", messages=[], result=result
+        )
+
+
+@shared_task(ignore_result=True)
+def cleanup_chat_jobs():
+    from .chat import CHAT_JOB_LIFETIME
+    from django.utils import timezone
+
+    ChatJob.objects.filter(created_at__lte=timezone.now() - CHAT_JOB_LIFETIME).delete()
 
 
 @shared_task

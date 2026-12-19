@@ -23,6 +23,7 @@ Wayfinder is made up of the following services:
 | **Redis** | Cache backend and Celery message broker |
 | **Django** | REST API server |
 | **Celery Worker** | Processes background tasks |
+| **Chat Worker** | Processes chat queries on a dedicated Celery queue |
 | **Celery Beat** | Schedules periodic tasks |
 | **Frontend** | Desktop and mobile friendly React client |
 | **Nginx** | Reverse proxy — routes `/` to the frontend and `/api/` to Django |
@@ -83,6 +84,90 @@ logging out. When upgrading from a version that shared the web token, copy the n
 Overland token from Settings into the mobile app; the previous token will no longer
 authenticate Overland uploads. Regenerating the Overland token invalidates the
 previous mobile token without changing the web token.
+
+### Chat with your data
+
+Chat is optional and requires an OpenAI-compatible chat completions API and
+model that support `response_format: {"type": "json_object"}`. Configure
+`CHAT_LLM_BASE_URL` (the API base URL, typically
+ending in `/v1`), `CHAT_LLM_MODEL`, and, if required by the provider,
+`CHAT_LLM_API_KEY` in the Compose `x-environment` block, then recreate the
+services. Keep the key private. Self-hosted OpenAI-compatible services are also
+supported; the server must be able to reach the configured URL.
+Providers that do not support JSON mode will return an error; chat does not
+silently fall back to unstructured responses.
+
+Questions and query results, including potentially precise coordinates, visit
+times and device information, are sent to the configured provider. Choose a
+provider you trust. Chat is available to authenticated users and, like the
+existing location and visit views, queries the shared dataset rather than
+per-user records. The browser's conversation history is cleared on reload.
+Each submitted request and its result are also temporarily stored in the
+database for background processing; input messages are removed after the
+worker finishes. Jobs expire after 30 minutes and Celery Beat removes expired
+records every 15 minutes. Protect database backups and logs accordingly.
+By default, model request and response bodies are logged (up to 16,384
+characters each), along with a request ID, response status and elapsed time.
+Set `CHAT_LLM_LOG_PAYLOADS` to `false` to omit these bodies from informational
+logs. HTTP errors, error objects and invalid responses are still logged at
+warning level (up to 4,096 characters). The configured API key is redacted and
+authorization headers are not logged, but messages, query results, location
+data and other sensitive information may appear in logs. Restrict access to
+logs and configure an appropriate retention policy.
+
+The model can perform up to ten sequential tool calls per answer, shared between
+validated, read-only queries against location and visit fields and reverse
+geocoding. After the limit is reached, it is instructed to answer using the
+available results and acknowledge insufficient information. Queries support filters, sorting,
+grouping and basic aggregates; they cannot execute arbitrary SQL or access
+other database tables. Non-aggregate queries default to newest time first,
+even when time is not selected; an explicit `order_by` overrides this.
+Results are limited to 50 rows per query and the
+interface indicates when a result is truncated.
+Chat submissions return HTTP 202 with a job ID; the client polls
+`GET /wayfinder/chat/<job-id>/` until it completes or fails. Jobs can only be
+retrieved by the user who submitted them. Each user may have at most one
+unexpired queued or running job and may submit at most five accepted jobs per
+rolling minute. The checks are serialized per user in the database across
+application instances. Excess submissions receive HTTP 429; the rate limit
+response includes `Retry-After`, while the outstanding-job limit requires
+waiting for the existing job to finish or expire. Failed enqueue attempts do
+not count as submissions. These per-user limits do not impose a global queue
+limit across different users. A dedicated `chat-worker` processes
+the `chat` queue, so long model calls do not block other Celery tasks. The
+model timeout is 120 seconds per call and each worker task has a 15-minute
+hard limit; jobs expire 30 minutes after submission, including time spent
+queued. Reloading or leaving the page stops browser polling but does not cancel
+the background job. Run migrations and restart Django, Celery Beat, and both
+workers when upgrading. For local development, also run
+`celery -A core worker -l info --concurrency 1 -Q chat` from the backend
+directory.
+
+For place names, configure `TENCENT_MAP_API_KEY` with a Tencent Location Service
+WebService key authorized for coordinate conversion and reverse geocoding.
+Enable signature verification for that key in the Tencent console, and configure
+the corresponding signing secret as `TENCENT_MAP_SECRET_KEY`. Both values are
+required; keep the secret private and restrict the key to the required services
+and server IPs. Restart the chat worker after changing the configuration.
+The model can request reverse geocoding during the same ten-call tool budget;
+the interface shows each lookup and any error. The server sends the selected
+WGS84 GPS coordinates to Tencent's coordinate conversion service, then uses
+the converted coordinates for reverse geocoding. This transmits potentially
+sensitive location data and may incur charges. When Tencent returns a named
+`famous_area`, it is sent to the model alongside the address, with any available
+distance and direction; the model is instructed to prefer that place name and
+preserve the distinction between an area and a nearby location. Otherwise the
+address is used. Unavailable or unsupported
+locations may not return an address. If either credential is absent, database chat
+remains available without reverse geocoding. The previous
+`GOOGLE_GEOCODING_API_KEY` is no longer used.
+
+Both Tencent API calls share a Redis-based limiter across Wayfinder workers:
+requests are spaced by at least 210 ms (at most five per second). A worker waits
+up to 10 seconds for a slot; if Redis is unavailable or the wait times out, the
+lookup reports an error instead of sending an unthrottled request. All instances
+sharing this Tencent key must use the same Redis database and limiter; requests
+from other applications are not included in this limit.
 
 ### Two-factor authentication
 

@@ -345,6 +345,10 @@ CELERY_RESULT_BACKEND = REDIS_URL
 CELERY_TIMEZONE = "UTC"
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 CELERY_BEAT_SCHEDULE = {
+    "cleanup-chat-jobs": {
+        "task": "wayfinder.tasks.cleanup_chat_jobs",
+        "schedule": crontab(minute="*/15"),
+    },
     "compute-daily-activity-summary": {
         "task": "wayfinder.tasks.compute_daily_activity_summary",
         "schedule": crontab(hour=4, minute=0),

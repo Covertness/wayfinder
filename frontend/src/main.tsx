@@ -20,6 +20,7 @@ const NotFound = lazy(() => import("@/pages/NotFound"));
 const Settings = lazy(() => import("@/pages/Settings"));
 const Trips = lazy(() => import("@/pages/Trips"));
 const Visits = lazy(() => import("@/pages/Visits"));
+const Chat = lazy(() => import("@/pages/Chat"));
 
 const router = createBrowserRouter([
   {
@@ -55,6 +56,14 @@ const router = createBrowserRouter([
         element: (
           <Suspense fallback={<LoadingFallback />}>
             <Visits />
+          </Suspense>
+        )
+      },
+      {
+        path: "/chat",
+        element: (
+          <Suspense fallback={<LoadingFallback />}>
+            <Chat />
           </Suspense>
         )
       }

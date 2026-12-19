@@ -1,5 +1,5 @@
 import * as React from "react";
-import { HomeIcon, MapIcon, MapPin } from "lucide-react";
+import { HomeIcon, MapIcon, MapPin, MessageCircle } from "lucide-react";
 
 import { NavMain } from "@/components/sidebar/nav-main";
 import { NavUser } from "@/components/sidebar/nav-user";
@@ -29,6 +29,11 @@ export const navData = [
     title: "Visits",
     url: "/visits",
     icon: MapPin
+  },
+  {
+    title: "Chat",
+    url: "/chat",
+    icon: MessageCircle
   }
 ];
 

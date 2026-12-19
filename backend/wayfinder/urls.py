@@ -3,6 +3,7 @@
 # Django
 from django.urls import path, include
 from .two_factor import TwoFactorView
+from .chat import ChatJobView, ChatView
 
 
 # Local App
@@ -24,4 +25,6 @@ urlpatterns = [
     path("activity/history/", ActivityHistoryView.as_view(), name="activity-history"),
     path("settings/", UserSettingsView.as_view(), name="user-settings"),
     path("settings/two-factor/", TwoFactorView.as_view(), name="two-factor"),
+    path("chat/", ChatView.as_view(), name="chat"),
+    path("chat/<uuid:job_id>/", ChatJobView.as_view(), name="chat-job"),
 ]

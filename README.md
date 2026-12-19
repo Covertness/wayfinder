@@ -120,7 +120,9 @@ validated, read-only queries against location and visit fields and reverse
 geocoding. After the limit is reached, it is instructed to answer using the
 available results and acknowledge insufficient information. Queries support filters, sorting,
 grouping and basic aggregates; they cannot execute arbitrary SQL or access
-other database tables. Results are limited to 50 rows per query and the
+other database tables. Non-aggregate queries default to newest time first,
+even when time is not selected; an explicit `order_by` overrides this.
+Results are limited to 50 rows per query and the
 interface indicates when a result is truncated.
 Chat submissions return HTTP 202 with a job ID; the client polls
 `GET /wayfinder/chat/<job-id>/` until it completes or fails. Jobs can only be

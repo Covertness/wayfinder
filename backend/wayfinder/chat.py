@@ -179,7 +179,7 @@ def execute_query(query):
                     queryset = queryset.values(*group_by).annotate(value=AGGREGATES[op](field))
                 else:
                     queryset = queryset.values(*fields)
-                queryset = queryset.order_by(*(order_by or (group_by if aggregate else ["-time"] if "time" in fields else fields)))
+                queryset = queryset.order_by(*(order_by or (group_by if aggregate else ["-time"])))
                 rows = list(queryset[:limit + 1])
                 truncated = len(rows) > limit
                 rows = rows[:limit]
@@ -430,7 +430,8 @@ def system_prompt(user_timezone, geocoding_enabled=False):
         "or isnull. For aggregation use aggregate:{op,field}, op is count, avg, sum, min, "
         "or max, and optionally group_by:[fields]; omit fields when aggregating. "
         "order_by is a list of selected/group fields or value for an aggregate, with optional "
-        f"leading minus. limit is 1-{MAX_ROWS}. Results may be truncated; do not treat "
+        "leading minus. Non-aggregate queries default to newest time first even when time "
+        f"is not selected. limit is 1-{MAX_ROWS}. Results may be truncated; do not treat "
         "truncated results as complete. Use multiple database queries or geocoding calls when useful, up to "
         f"{MAX_QUERIES}. Dates are ISO 8601. Current time in the user's timezone "
         f"({user_timezone}) is {timezone.now().astimezone(ZoneInfo(user_timezone)).isoformat()}. "

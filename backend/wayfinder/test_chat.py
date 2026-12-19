@@ -11,7 +11,7 @@ from django.test import Client, SimpleTestCase, TestCase
 from django.utils import timezone as django_timezone
 
 from .chat import GeocodingError, ModelError, QueryError, call_model, execute_query, reverse_geocode, system_prompt
-from .models import ChatJob, Visit
+from .models import ChatJob, Location, Visit
 from .tasks import cleanup_chat_jobs, process_chat_job
 
 
@@ -368,6 +368,46 @@ class ChatTests(TestCase):
         self.assertEqual(len(result["rows"]), 1)
         self.assertTrue(result["truncated"])
         self.assertTrue(result["rows"][0]["time"].startswith("2026-01-02"))
+
+    def test_coordinate_queries_default_to_newest_without_selecting_time(self):
+        for day, latitude in [(1, "10"), (2, "5"), (3, "15")]:
+            Location.objects.create(
+                time=datetime(2026, 1, day, tzinfo=timezone.utc),
+                latitude=latitude, longitude="20", altitude=5, battery_level="0.5",
+                battery_state="charging", course=0, course_accuracy=0, device_id="phone",
+                horizontal_accuracy=5, motion=[], speed=0, speed_accuracy=0,
+                vertical_accuracy=5, wifi="",
+            )
+        query = {"table": "locations", "fields": ["latitude", "longitude"], "limit": 2}
+        result = execute_query(query)
+        self.assertTrue(result["truncated"])
+        self.assertEqual([float(row["latitude"]) for row in result["rows"]], [15, 5])
+        self.assertTrue(all(set(row) == {"latitude", "longitude"} for row in result["rows"]))
+
+        explicit = execute_query({**query, "order_by": ["latitude"]})
+        self.assertEqual([float(row["latitude"]) for row in explicit["rows"]], [5, 10])
+
+    def test_visit_queries_default_to_newest_without_selecting_time(self):
+        Visit.objects.create(
+            time=datetime(2026, 1, 2, tzinfo=timezone.utc),
+            arrival_date=datetime(2026, 1, 2, tzinfo=timezone.utc),
+            departure_date=datetime(2026, 1, 2, 1, tzinfo=timezone.utc),
+            latitude="5", longitude="21", altitude=5, battery_level="0.5",
+            battery_state="charging", device_id="phone", horizontal_accuracy=5,
+            vertical_accuracy=5, wifi="", duration="1.00",
+        )
+        result = execute_query({"table": "visits", "fields": ["latitude", "longitude"], "limit": 1})
+        self.assertEqual(float(result["rows"][0]["latitude"]), 5)
+        self.assertTrue(result["truncated"])
+        self.assertNotIn("time", result["rows"][0])
+        aggregate = {
+            "table": "visits", "group_by": ["latitude"],
+            "aggregate": {"op": "count", "field": "time"},
+        }
+        grouped = execute_query(aggregate)
+        self.assertEqual([float(row["latitude"]) for row in grouped["rows"]], [5, 10])
+        descending = execute_query({**aggregate, "order_by": ["-latitude"]})
+        self.assertEqual([float(row["latitude"]) for row in descending["rows"]], [10, 5])
 
     def test_unsafe_queries_are_rejected(self):
         for query in [
